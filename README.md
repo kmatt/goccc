@@ -15,6 +15,7 @@ A fast, zero-dependency CLI cost calculator, [tool analytics](#tool--skill-analy
 - [Claude Code Statusline](#claude-code-statusline)
 - [Session Exit Hook](#session-exit-hook)
 - [Tool & Skill Analytics](#tool--skill-analytics)
+- [Codex CLI](#codex-cli)
 - [Configuration](#configuration)
 - [Flags](#flags)
 - [Preserving Log History](#preserving-log-history)
@@ -61,6 +62,8 @@ goccc -json | jq '.summary.total_cost'  # Pipe to jq for custom analysis
 goccc -currency-symbol "€" -currency-rate 0.92  # One-off currency override
 goccc -tools -days 30             # Tool & skill usage analytics
 goccc -tools -project myapp -json # Tool analytics filtered by project, as JSON
+goccc -source codex -days 7       # Codex CLI usage instead of Claude Code
+goccc -source all -projects       # Both tools in one report
 ```
 
 ## Claude Code Statusline
@@ -290,6 +293,15 @@ goccc -tools -json              # JSON output for scripting
 
 Supports all the same filtering flags (`-days`, `-project`) and output modes (`-json`) as the cost report.
 
+## Codex CLI
+
+goccc also reads [Codex CLI](https://github.com/openai/codex) rollouts from `~/.codex/sessions/` (or `$CODEX_HOME`, or `-codex-dir`). `-source codex` reports Codex alone; `-source all` merges it with Claude Code, and a repo used from both tools shares one project row. Every breakdown, filter and `-json` works the same; `-tools` is Claude Code only.
+
+- **Usage** comes from each response's `token_usage_record`, deduped by `response_id`. Older rollouts without those fall back to `token_count` events, skipping repeats of an unchanged cumulative total
+- **Tokens** follow OpenAI's convention, where cached and cache-write tokens are part of `input_tokens`; goccc splits them out so the Input column means uncached input, as it does for Claude
+- **Pricing** lives in `pricing.json` next to the Claude models. OpenAI's 30m cache-write tier goes in `cache_write_5m` (Codex logs don't name a tier), long context starts above 272K input tokens via a per-model `long_context_threshold`, and a `fast` or `priority` service tier selects `fast_models`. A GPT model missing from the table counts as $0 with a warning rather than borrowing a Claude rate
+- **Subscription use** (ChatGPT plans) is priced at API rates, the same caveat as Claude subscriptions. OpenAI doesn't apply the long-context surcharge to subscription usage, so long sessions read high
+
 ## Configuration
 
 All configuration lives in `~/.goccc.json`. Every field is optional.
@@ -322,6 +334,8 @@ JSON output always reports costs in USD, with a `currency` metadata object when 
 | `-json` | — | `false` | Output as JSON |
 | `-no-color` | — | `false` | Disable colored output (also respects `NO_COLOR` env) |
 | `-base-dir` | — | `~/.claude` | Base directory for Claude Code data |
+| `-source` | — | `claude` | Logs to report on: `claude`, `codex`, or `all` ([Codex CLI](#codex-cli)) |
+| `-codex-dir` | — | `$CODEX_HOME` or `~/.codex` | Base directory for Codex CLI data |
 | `-utc` | — | `false` | Bucket days by UTC instead of local time (matches Anthropic API reporting) |
 | `-session-end` | — | `false` | Session exit hook mode (reads SessionEnd JSON from stdin) |
 | `-statusline` | — | `false` | Statusline mode for Claude Code (reads session JSON from stdin) |

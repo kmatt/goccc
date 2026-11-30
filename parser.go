@@ -229,9 +229,14 @@ func parseLogs(baseDir string, days int, projectFilter string) (*ParseResult, er
 	result := newParseResult()
 	result.ProjectPaths = projectPaths
 	result.TotalFiles = w.totalFiles
-	result.TotalRecords = len(deduped)
 	result.ParseErrors = parseErrors
+	result.addRecords(deduped)
+	return result, nil
+}
 
+// addRecords prices each deduped record and folds it into every breakdown
+func (result *ParseResult) addRecords(deduped map[string]*dedupRecord) {
+	result.TotalRecords += len(deduped)
 	for _, r := range deduped {
 		cr := calcCostResult(r.Model, r.Usage, r.Timestamp)
 		cache5m, cache1h := r.Usage.CacheWriteTokens()
@@ -260,8 +265,6 @@ func parseLogs(baseDir string, days int, projectFilter string) (*ParseResult, er
 			b.LongCtxRequests += longCtxInc
 		}
 	}
-
-	return result, nil
 }
 
 func resolveProjectSlug(projectsDir, filter string) string {
@@ -272,13 +275,21 @@ func resolveProjectSlug(projectsDir, filter string) string {
 	if err != nil {
 		return ""
 	}
+	var slugs []string
+	for _, e := range entries {
+		if e.IsDir() {
+			slugs = append(slugs, e.Name())
+		}
+	}
+	return bestSlugMatch(slugs, filter)
+}
+
+// bestSlugMatch returns the case-insensitive exact match, else the shortest
+// slug containing filter, else ""
+func bestSlugMatch(slugs []string, filter string) string {
 	lowerFilter := strings.ToLower(filter)
 	var best string
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		slug := e.Name()
+	for _, slug := range slugs {
 		lower := strings.ToLower(slug)
 		if lower == lowerFilter {
 			return slug

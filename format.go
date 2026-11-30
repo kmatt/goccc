@@ -385,10 +385,10 @@ func sortedByCost(models map[string]*Bucket) []modelEntry {
 	return sortAndTrim(entries, func(a, b modelEntry) bool { return a.bucket.Cost > b.bucket.Cost }, 0)
 }
 
-func printSummary(data *ParseResult, opts OutputOptions) {
+func printSummary(data *ParseResult, opts OutputOptions, title string) {
 	fmt.Println()
 	bold.Println(strings.Repeat("═", 80))
-	bold.Println("  Claude Code Usage Report")
+	bold.Println("  " + title)
 	bold.Println(strings.Repeat("═", 80))
 	fmt.Printf("  Parsed %d log files, %d API calls ", data.TotalFiles, data.TotalRecords)
 	dim.Printf("(%s)\n", fmtDuration(data.Duration))

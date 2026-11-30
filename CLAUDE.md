@@ -33,6 +33,8 @@ Claude Code stores logs at `~/.claude/projects/<project-slug>/`. Sessions are `<
 - One API call produces multiple entries sharing the same `requestId` — dedup by keeping the last entry seen (file order, no `output_tokens` comparison)
 - `model: "<synthetic>"` + `isApiErrorMessage: true` are rate-limit placeholders — filter out to avoid inflating counts
 
+Codex CLI rollouts (`codex_parser.go`, `-source codex|all`) live at `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` as `{timestamp, type, payload}` envelopes. `token_usage_record` is per-response (dedup by `response_id`); `token_count` repeats it and is only a fallback for files without records. OpenAI counts cached/cache-write inside `input_tokens` and reasoning inside `output_tokens` — `toUsage()` converts to goccc's disjoint counters. Model comes from `turn_context`/`thread_settings_applied`, cwd and branch from `session_meta`
+
 ## Conventions
 
 - **Flat package** — all code in `package main`, one concern per file

@@ -51,6 +51,8 @@ func main() {
 		os.Exit(1)
 	}
 	baseDir := flag.String("base-dir", filepath.Join(homeDir, ".claude"), "Base directory for Claude Code data")
+	source := flag.String("source", sourceClaude, "Logs to report on: claude, codex, or all")
+	flag.StringVar(&codexDir, "codex-dir", codexHome(homeDir), "Base directory for Codex CLI data (defaults to $CODEX_HOME or ~/.codex)")
 	jsonOutput := flag.Bool("json", false, "Output as JSON")
 	noColor := flag.Bool("no-color", false, "Disable colored output")
 	showVersion := flag.Bool("version", false, "Show version")
@@ -81,6 +83,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "  goccc -monthly                 Monthly cost summary\n")
 		fmt.Fprintf(os.Stderr, "  goccc -project webapp -daily   Filter by project with daily breakdown\n")
 		fmt.Fprintf(os.Stderr, "  goccc -json | jq '.summary'    JSON output for scripting\n")
+		fmt.Fprintf(os.Stderr, "  goccc -source all -days 7      Claude Code and Codex together\n")
 		fmt.Fprintf(os.Stderr, "  goccc -tools -days 30           Tool & skill usage analytics\n\n")
 		fmt.Fprintf(os.Stderr, "Flags:\n")
 		flag.PrintDefaults()
@@ -116,6 +119,8 @@ func main() {
 		return
 	}
 
+	mustValidSource(*source, *tools)
+
 	if *tools {
 		runToolUsage(*baseDir, *days, *project, *topN, *jsonOutput)
 		return
@@ -134,7 +139,7 @@ func main() {
 	}
 
 	start := time.Now()
-	data, err := parseLogs(*baseDir, *days, *project)
+	data, err := loadUsage(*source, *baseDir, *days, *project)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
@@ -157,7 +162,7 @@ func main() {
 	if *jsonOutput {
 		printJSON(data, opts)
 	} else {
-		printSummary(data, opts)
+		printSummary(data, opts, reportTitle(*source))
 	}
 
 	printUpdateNotice(<-updateCh)
