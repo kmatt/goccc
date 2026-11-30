@@ -3,6 +3,9 @@
 build:
 	go build -o goccc .
 
+build-windows:
+	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o goccc.exe
+
 install:
 	go install .
 
