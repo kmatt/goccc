@@ -119,15 +119,20 @@ func sessionBranch(deduped map[string]*dedupRecord) string {
 }
 
 func formatStatuslineWithConfig(sCost, tCost float64, input *StatuslineInput, mcpNames []string, branch string, cfg *StatuslineConfig) string {
+	return formatStatuslineCosts(&costSnapshot{SessionCost: sCost, TodayCost: tCost, Branch: branch}, input, mcpNames, cfg)
+}
+
+func formatStatuslineCosts(costs *costSnapshot, input *StatuslineInput, mcpNames []string, cfg *StatuslineConfig) string {
 	segments, sep, opts := resolveStatuslineConfig(cfg)
 	ctx := &StatuslineContext{
-		SessionCost: sCost,
-		TodayCost:   tCost,
-		Input:       input,
-		MCPNames:    mcpNames,
-		Branch:      branch,
-		Options:     opts,
-		Style:       statuslineStyle(cfg),
+		SessionCost:    costs.SessionCost,
+		TodayCost:      costs.TodayCost,
+		CodexTodayCost: costs.CodexTodayCost,
+		Input:          input,
+		MCPNames:       mcpNames,
+		Branch:         costs.Branch,
+		Options:        opts,
+		Style:          statuslineStyle(cfg),
 	}
 	if cfg != nil {
 		ctx.Pet = resolvePet(cfg.Pet)
@@ -156,7 +161,7 @@ func runStatusline(baseDir string) {
 		mcpNames = detectMCPs(baseDir, input.TranscriptPath)
 	}
 
-	fmt.Print(formatStatuslineWithConfig(costs.SessionCost, costs.TodayCost, input, mcpNames, costs.Branch, statuslineConfig))
+	fmt.Print(formatStatuslineCosts(costs, input, mcpNames, statuslineConfig))
 }
 
 func hasSegment(segments []string, name string) bool {
@@ -306,6 +311,7 @@ type costSnapshot struct {
 	At             time.Time `json:"at"`
 	SessionCost    float64   `json:"session_cost"`
 	TodayCost      float64   `json:"today_cost"`
+	CodexTodayCost float64   `json:"codex_today_cost"`
 	Branch         string    `json:"branch"`
 }
 
@@ -358,6 +364,12 @@ func computeCosts(input *StatuslineInput, segments []string, baseDir string) *co
 	if hasSegment(segments, "today_cost") {
 		if todayData, err := parseLogs(baseDir, 1, ""); err == nil {
 			s.TodayCost = todayData.Totals().Cost
+		}
+	}
+	// A missing Codex dir just means the segment auto-hides
+	if hasSegment(segments, "codex_today") {
+		if codexData, err := parseCodexLogs(codexDir, 1, ""); err == nil {
+			s.CodexTodayCost = codexData.Totals().Cost
 		}
 	}
 	return s

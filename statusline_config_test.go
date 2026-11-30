@@ -563,3 +563,13 @@ func TestRenderEffort(t *testing.T) {
 		t.Errorf("no transcript: got %q", got)
 	}
 }
+
+func TestRenderCodexToday(t *testing.T) {
+	if got := renderCodexToday(&StatuslineContext{}); got != "" {
+		t.Errorf("zero cost should hide, got %q", got)
+	}
+	got := renderCodexToday(&StatuslineContext{CodexTodayCost: 1.5})
+	if !strings.Contains(got, "codex") || !strings.Contains(got, "1.50") {
+		t.Errorf("renderCodexToday = %q", got)
+	}
+}

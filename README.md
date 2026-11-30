@@ -134,6 +134,7 @@ Available segments:
 | --- | --- | --- | --- |
 | `session_cost` | `💸 $X.XX session` | cost is $0 | emoji, label |
 | `today_cost` | `💰 $X.XX today` | cost is $0 | emoji, label |
+| `codex_today` | `🧩 $X.XX codex` | no Codex usage today | emoji, label |
 | `ctx` | `💭 XX% ctx` | — | emoji, label |
 | `ctx_window` | `💭 XX.X%/1.0M` | — | emoji |
 | `model` | `🤖 Model Name` | — | emoji |
@@ -301,6 +302,8 @@ goccc also reads [Codex CLI](https://github.com/openai/codex) rollouts from `~/.
 - **Tokens** follow OpenAI's convention, where cached and cache-write tokens are part of `input_tokens`; goccc splits them out so the Input column means uncached input, as it does for Claude
 - **Pricing** lives in `pricing.json` next to the Claude models. OpenAI's 30m cache-write tier goes in `cache_write_5m` (Codex logs don't name a tier), long context starts above 272K input tokens via a per-model `long_context_threshold`, and a `fast` or `priority` service tier selects `fast_models`. A GPT model missing from the table counts as $0 with a warning rather than borrowing a Claude rate
 - **Subscription use** (ChatGPT plans) is priced at API rates, the same caveat as Claude subscriptions. OpenAI doesn't apply the long-context surcharge to subscription usage, so long sessions read high
+
+goccc doesn't render inside Codex's own UI; the `codex_today` segment shows today's Codex spend in the Claude Code statusline.
 
 ## Configuration
 

@@ -75,14 +75,15 @@ func segmentLabel(name, fallback string, opts map[string]SegmentOptions) string 
 
 // StatuslineContext holds all computed data needed by segment renderers.
 type StatuslineContext struct {
-	SessionCost float64
-	TodayCost   float64
-	Input       *StatuslineInput
-	MCPNames    []string
-	Branch      string
-	Options     map[string]SegmentOptions
-	Style       string
-	Pet         PetConfig
+	SessionCost    float64
+	TodayCost      float64
+	CodexTodayCost float64
+	Input          *StatuslineInput
+	MCPNames       []string
+	Branch         string
+	Options        map[string]SegmentOptions
+	Style          string
+	Pet            PetConfig
 }
 
 type segmentRenderer func(ctx *StatuslineContext) string
@@ -90,6 +91,7 @@ type segmentRenderer func(ctx *StatuslineContext) string
 var segmentRegistry = map[string]segmentRenderer{
 	"session_cost": renderSessionCost,
 	"today_cost":   renderTodayCost,
+	"codex_today":  renderCodexToday,
 	"ctx":          renderCtx,
 	"ctx_window":   renderCtxWindow,
 	"model":        renderModel,
@@ -135,6 +137,15 @@ func renderTodayCost(ctx *StatuslineContext) string {
 	emoji := segmentEmoji("today_cost", "💰", ctx.Options)
 	label := segmentLabel("today_cost", "today", ctx.Options)
 	return joinNonEmpty(emoji, colorCost(ctx.TodayCost, 0), label)
+}
+
+func renderCodexToday(ctx *StatuslineContext) string {
+	if ctx.CodexTodayCost <= 0 {
+		return ""
+	}
+	emoji := segmentEmoji("codex_today", "🧩", ctx.Options)
+	label := segmentLabel("codex_today", "codex", ctx.Options)
+	return joinNonEmpty(emoji, colorCost(ctx.CodexTodayCost, 0), label)
 }
 
 func colorCtxPct(s string, pct float64) string {
