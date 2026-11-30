@@ -28,6 +28,8 @@ type PriceFields struct {
 type ModelPricing struct {
 	PriceFields
 	Schedule []PriceChange `json:"schedule,omitempty"`
+	// LongContextThreshold overrides the global threshold (OpenAI's tier starts above 272K)
+	LongContextThreshold int `json:"long_context_threshold,omitempty"`
 }
 
 type PriceChange struct {
@@ -171,6 +173,38 @@ func applyPricing(pd *PricingData) {
 	}
 }
 
+// fillFromEmbedded adds models the fetched table lacks, so entries this build
+// ships (e.g. OpenAI models a fork's upstream doesn't carry) survive a refresh.
+// Fetched prices win wherever both tables have a model
+func fillFromEmbedded(pd *PricingData) {
+	embedded, err := loadPricingFrom(embeddedPricingJSON)
+	if err != nil {
+		return // initPricing reports a broken embedded table when it falls back to it
+	}
+	for k, p := range embedded.Models {
+		if _, ok := pd.Models[k]; !ok {
+			pd.Models[k] = p
+		}
+	}
+	if pd.FastModels == nil {
+		pd.FastModels = make(map[string]ModelPricing)
+	}
+	for k, p := range embedded.FastModels {
+		if _, ok := pd.FastModels[k]; !ok {
+			pd.FastModels[k] = p
+		}
+	}
+	known := make(map[string]bool, len(pd.Families))
+	for _, f := range pd.Families {
+		known[f.Prefix] = true
+	}
+	for _, f := range embedded.Families {
+		if !known[f.Prefix] {
+			pd.Families = append(pd.Families, f)
+		}
+	}
+}
+
 var (
 	pricingCacheFile     string
 	forcedRefreshStarted bool
@@ -184,6 +218,7 @@ func initPricing() {
 	if cached != "" {
 		if data, err := os.ReadFile(cached); err == nil {
 			if pd, err := loadPricingFrom(data); err == nil {
+				fillFromEmbedded(pd)
 				applyPricing(pd)
 				return
 			}
@@ -248,8 +283,24 @@ func resolveBaseModel(model string) (string, ModelPricing) {
 			return pick, p
 		}
 	}
+	// Claude's default price would be a guess for another vendor's model
+	if strings.HasPrefix(model, "gpt-") {
+		warnUnpricedModel(model)
+		return "", ModelPricing{}
+	}
 	refreshForUnknownModel(model)
 	return "", defaultPricing
+}
+
+var warnedUnpriced = make(map[string]bool)
+
+// warnUnpricedModel reports, once per run, a model priced at zero for lack of an entry
+func warnUnpricedModel(model string) {
+	if warnedUnpriced[model] {
+		return
+	}
+	warnedUnpriced[model] = true
+	fmt.Fprintf(os.Stderr, "goccc: warning: no pricing for %s, counted as $0 (add it to pricing.json)\n", model)
 }
 
 func minorAfter(model, prefix string) int {
@@ -394,7 +445,11 @@ func calcCostResult(model string, usage Usage, ts time.Time) CostResult {
 	const mtok = 1_000_000.0
 	cache5m, cache1h := usage.CacheWriteTokens()
 
-	longCtx := p.LongCtxInput > 0 && usage.TotalInputTokens() > longCtxThreshold
+	threshold := longCtxThreshold
+	if p.LongContextThreshold > 0 {
+		threshold = p.LongContextThreshold
+	}
+	longCtx := p.LongCtxInput > 0 && usage.TotalInputTokens() > threshold
 
 	var tokenCost float64
 	if longCtx {
@@ -435,6 +490,9 @@ func shortModel(model string) string {
 	base, isFast := strings.CutSuffix(model, ":fast")
 	// Claude Code's statusline reports 1M-context aliases as "claude-opus-5[1m]"; drop it.
 	base, _, _ = strings.Cut(base, "[")
+	if gpt, ok := strings.CutPrefix(strings.ToLower(base), "gpt-"); ok {
+		return shortGPT(gpt, isFast)
+	}
 	rest, ok := strings.CutPrefix(strings.ToLower(trimVertexDate(base)), "claude-")
 	if !ok {
 		return model
@@ -467,6 +525,21 @@ func shortModel(model string) string {
 	}
 	for _, w := range words {
 		name += " " + w
+	}
+	if isFast {
+		name += fastMarker
+	}
+	return name
+}
+
+// shortGPT formats the part after "gpt-": "6.1-sol" -> "GPT-6.1 Sol"
+func shortGPT(rest string, isFast bool) string {
+	version, words, _ := strings.Cut(rest, "-")
+	name := "GPT-" + version
+	for _, w := range strings.Split(words, "-") {
+		if w != "" {
+			name += " " + strings.ToUpper(w[:1]) + w[1:]
+		}
 	}
 	if isFast {
 		name += fastMarker

@@ -584,21 +584,29 @@ func checkPriceTiers(t *testing.T, label string, p PriceFields) {
 		t.Errorf("%s: input/output must be positive, got %g/%g", label, p.Input, p.Output)
 		return
 	}
-	// Fable 5.1/5.2 and Mythos 5.1/5.2 read cache at 0.025x, Opus 5.5 and Sonnet 5.5 at 0.05x; everything else at 0.1x.
-	if math.Abs(p.CacheRead-p.Input*0.025) > 1e-9 && math.Abs(p.CacheRead-p.Input*0.05) > 1e-9 {
-		check("cache_read", p.CacheRead, p.Input*0.1)
+	// OpenAI's slots hold its 30m and 12h write tiers: 1.25x and 2.5x
+	write1h := 2.0
+	if strings.HasPrefix(label, "gpt-") {
+		write1h = 2.5
 	}
+	// Fable 5.1/5.2 and Mythos 5.1/5.2 read cache at 0.025x; Opus 5.5, Sonnet 5.5 and the newer GPT models at 0.05x; everything else at 0.1x.
+	checkCacheRead := func(tier string, got, input float64) {
+		if math.Abs(got-input*0.025) > 1e-9 && math.Abs(got-input*0.05) > 1e-9 {
+			check(tier, got, input*0.1)
+		}
+	}
+	checkCacheRead("cache_read", p.CacheRead, p.Input)
 	check("cache_write_5m", p.CacheWrite5m, p.Input*1.25)
-	check("cache_write_1h", p.CacheWrite1h, p.Input*2)
+	check("cache_write_1h", p.CacheWrite1h, p.Input*write1h)
 	if p.LongCtxInput == 0 {
 		return
 	}
 	if p.LongCtxOutput <= 0 {
 		t.Errorf("%s: long_ctx_input set without long_ctx_output", label)
 	}
-	check("long_ctx_cache_read", p.LongCtxCacheRead, p.LongCtxInput*0.1)
+	checkCacheRead("long_ctx_cache_read", p.LongCtxCacheRead, p.LongCtxInput)
 	check("long_ctx_cache_write_5m", p.LongCtxCacheWrite5m, p.LongCtxInput*1.25)
-	check("long_ctx_cache_write_1h", p.LongCtxCacheWrite1h, p.LongCtxInput*2)
+	check("long_ctx_cache_write_1h", p.LongCtxCacheWrite1h, p.LongCtxInput*write1h)
 }
 
 func someModelHasPrefix(prefix string) bool {
@@ -695,5 +703,42 @@ func TestPricingDataPrefixes(t *testing.T) {
 			t.Errorf("families[%q] is declared twice", fp.Prefix)
 		}
 		seen[fp.Prefix] = true
+	}
+}
+
+func TestShortModel_GPT(t *testing.T) {
+	tests := []struct{ model, want string }{
+		{"gpt-6.1-sol", "GPT-6.1 Sol"},
+		{"gpt-5.3-codex", "GPT-5.3 Codex"},
+		{"gpt-6.1-sol:fast", "GPT-6.1 Sol ⚡"},
+		{"gpt-6", "GPT-6"},
+	}
+	for _, tt := range tests {
+		if got := shortModel(tt.model); got != tt.want {
+			t.Errorf("shortModel(%q) = %q, want %q", tt.model, got, tt.want)
+		}
+	}
+}
+
+// An unpriced OpenAI model costs $0 with a warning, never Claude's default rate
+func TestResolvePricing_UnknownGPT(t *testing.T) {
+	cr := calcCostResult("gpt-unknown-9", Usage{InputTokens: 1_000_000}, time.Time{})
+	if cr.Cost != 0 {
+		t.Errorf("unknown GPT cost = %g, want 0", cr.Cost)
+	}
+}
+
+func TestFillFromEmbedded(t *testing.T) {
+	pd, err := loadPricingFrom([]byte(fixturePricingJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opus := pd.Models["claude-opus-4-6"].PriceFields
+	fillFromEmbedded(pd)
+	if pd.Models["claude-opus-4-6"].PriceFields != opus {
+		t.Error("fetched price overwritten by embedded")
+	}
+	if _, ok := pd.Models["gpt-6.1-sol"]; !ok {
+		t.Error("embedded-only model not added")
 	}
 }
