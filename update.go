@@ -14,7 +14,7 @@ import (
 const (
 	updateCheckInterval = 24 * time.Hour
 	updateCheckTimeout  = 2 * time.Second
-	releasesURL         = "https://api.github.com/repos/backstabslash/goccc/releases/latest"
+	releasesURL         = "https://api.github.com/repos/kmatt/goccc/releases/latest"
 )
 
 type updateResult struct {
@@ -157,6 +157,6 @@ func printUpdateNotice(res *updateResult) {
 		cyan.wrap(res.Latest),
 	)
 	fmt.Fprintf(os.Stderr, "  %s\n",
-		dim.wrap("brew upgrade goccc · go install github.com/backstabslash/goccc@latest"),
+		dim.wrap("brew upgrade goccc · go install github.com/kmatt/goccc@latest"),
 	)
 }

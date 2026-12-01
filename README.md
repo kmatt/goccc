@@ -1,7 +1,3 @@
-[![CI](https://github.com/backstabslash/goccc/actions/workflows/ci.yml/badge.svg)](https://github.com/backstabslash/goccc/actions/workflows/ci.yml)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](go.mod)
-[![CodeFactor](https://img.shields.io/codefactor/grade/github/backstabslash/goccc)](https://www.codefactor.io/repository/github/backstabslash/goccc)
-[![Latest Release](https://img.shields.io/github/v/release/backstabslash/goccc?color=blue)](https://github.com/backstabslash/goccc/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A fast, zero-dependency CLI cost calculator, [tool analytics](#tool--skill-analytics), and [customizable statusline](#claude-code-statusline) for [Claude Code](https://code.claude.com/docs/en/overview). Breakdowns by model, day, project, and branch. Single binary, no runtime needed.
@@ -23,26 +19,16 @@ A fast, zero-dependency CLI cost calculator, [tool analytics](#tool--skill-analy
 
 ## Installation
 
-### Homebrew (macOS / Linux)
-
-```bash
-brew install backstabslash/tap/goccc
-```
-
 ### Go install
 
 ```bash
-go install github.com/backstabslash/goccc@latest
+go install github.com/kmatt/goccc@latest
 ```
-
-### Pre-built binaries
-
-Available on the [releases page](https://github.com/backstabslash/goccc/releases/latest) for macOS, Linux, and Windows (amd64 / arm64).
 
 ### From source
 
 ```bash
-git clone https://github.com/backstabslash/goccc.git && cd goccc
+git clone https://github.com/kmatt/goccc.git && cd goccc
 go build -o goccc .     # macOS / Linux
 go build -o goccc.exe . # Windows
 ```
@@ -98,7 +84,7 @@ Add to `~/.claude/settings.json`:
 }
 ```
 
-Works with any [install method](#installation). To run without installing: `go run github.com/backstabslash/goccc@latest -statusline`.
+Works with any [install method](#installation). To run without installing: `go run github.com/kmatt/goccc@latest -statusline`.
 
 ### Customization
 

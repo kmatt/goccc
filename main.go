@@ -125,8 +125,6 @@ func main() {
 		return
 	}
 
-	updateCh := checkForUpdate(version)
-
 	if *daily && *monthly {
 		fmt.Fprintf(os.Stderr, "Error: -daily and -monthly are mutually exclusive\n")
 		os.Exit(1)
@@ -163,8 +161,6 @@ func main() {
 	} else {
 		printSummary(data, opts, reportTitle(*source))
 	}
-
-	printUpdateNotice(<-updateCh)
 }
 
 // runClaudeCodeMode runs the statusline or session-end integration and reports whether one ran.
