@@ -1,5 +1,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+## This is a fork of https://github.com/backstabslash/goccc with additions (branch `codex`), and removal of CI in favor of local builds. Using the origin may be preferable if binary releases are desired.
+
 A fast, zero-dependency CLI cost calculator, [tool analytics](#tool--skill-analytics), and [customizable statusline](#claude-code-statusline) for [Claude Code](https://code.claude.com/docs/en/overview). Breakdowns by model, day, project, and branch. Single binary, no runtime needed.
 
 ![demo](https://github.com/user-attachments/assets/a65fc389-951d-47bc-9a69-5f498f3c1d32)
@@ -29,6 +31,15 @@ go install github.com/kmatt/goccc@latest
 
 ```bash
 git clone https://github.com/kmatt/goccc.git && cd goccc
+make pricing            # Update pricing.json for embedded pricing data, after first build (uses local `goccc` executable)
+make check              # Run tests
+make build              # Build for macOS or Linux
+make build-windows      # Cross-compile for Windows on Linux
+```
+
+### Go builds
+
+```bash
 go build -o goccc .     # macOS / Linux
 go build -o goccc.exe . # Windows
 ```
@@ -36,21 +47,21 @@ go build -o goccc.exe . # Windows
 ## Usage
 
 ```bash
-goccc                              # Summary of all-time usage
-goccc -days 7 -all                 # Last 7 days with daily and project breakdowns
-goccc -daily                       # Daily breakdown only
-goccc -monthly                     # Monthly breakdown
-goccc -projects                    # Project breakdown only
-goccc -project webapp -daily       # Filter by project name (substring match)
-goccc -days 1                      # Today's usage
-goccc -projects -top 5             # Top 5 most expensive projects
-goccc -days 30 -all -json          # JSON output for scripting
-goccc -json | jq '.summary.total_cost'  # Pipe to jq for custom analysis
+goccc                                           # Summary of all-time usage
+goccc -source codex                             # Codex CLI usage instead of Claude Code
+goccc -source all                               # Both tools in one report
+goccc -days 1                                   # Today's usage
+goccc -days 7 -all                              # Last 7 days with daily and project breakdowns
+goccc -daily                                    # Daily breakdown only
+goccc -monthly                                  # Monthly breakdown
+goccc -projects                                 # Project breakdown only
+goccc -project webapp -daily                    # Filter by project name (substring match)
+goccc -projects -top 5                          # Top 5 most expensive projects
+goccc -days 30 -all -json                       # JSON output for scripting
+goccc -json | jq '.summary.total_cost'          # Pipe to jq for custom analysis
+goccc -tools -days 30                           # Tool & skill usage analytics
+goccc -tools -project myapp -json               # Tool analytics filtered by project, as JSON
 goccc -currency-symbol "€" -currency-rate 0.92  # One-off currency override
-goccc -tools -days 30             # Tool & skill usage analytics
-goccc -tools -project myapp -json # Tool analytics filtered by project, as JSON
-goccc -source codex -days 7       # Codex CLI usage instead of Claude Code
-goccc -source all -projects       # Both tools in one report
 ```
 
 ## Claude Code Statusline
