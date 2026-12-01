@@ -1,8 +1,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## This is a fork of https://github.com/backstabslash/goccc with additions (branch `codex`), and removal of CI in favor of local builds. Using the origin may be preferable if binary releases are desired.
-
 A fast, zero-dependency CLI cost calculator, [tool analytics](#tool--skill-analytics), and [customizable statusline](#claude-code-statusline) for [Claude Code](https://code.claude.com/docs/en/overview). Breakdowns by model, day, project, and branch. Single binary, no runtime needed.
+
+_This is a fork of https://github.com/backstabslash/goccc with additions for `codex`, and removal of GitHub CI in favor of local builds. Using the origin may be preferable if binary releases are desired._
 
 ![demo](https://github.com/user-attachments/assets/a65fc389-951d-47bc-9a69-5f498f3c1d32)
 
