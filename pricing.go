@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,18 +60,11 @@ var (
 	fastPricingTable        map[string]ModelPricing
 	familyPrefixes          []PricingFamily
 	defaultPricing          ModelPricing
+	defaultModelName        string
 	longCtxThreshold        = 200_000
 	webSearchCostPerSearch  = 0.01
 	inferenceGeoMultipliers = map[string]float64{"us": 1.1}
 )
-
-var pricingCachePath = func() string {
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "goccc", "pricing.json")
-}
 
 func loadPricingFrom(data []byte) (*PricingData, error) {
 	var pd PricingData
@@ -161,6 +153,7 @@ func applyPricing(pd *PricingData) {
 	})
 	if p, ok := pricingTable[pd.DefaultModel]; ok {
 		defaultPricing = p
+		defaultModelName = pd.DefaultModel
 	}
 	if pd.LongContextThreshold > 0 {
 		longCtxThreshold = pd.LongContextThreshold
@@ -173,75 +166,15 @@ func applyPricing(pd *PricingData) {
 	}
 }
 
-// fillFromEmbedded adds models the fetched table lacks, so entries this build
-// ships (e.g. OpenAI models a fork's upstream doesn't carry) survive a refresh.
-// Fetched prices win wherever both tables have a model
-func fillFromEmbedded(pd *PricingData) {
-	embedded, err := loadPricingFrom(embeddedPricingJSON)
-	if err != nil {
-		return // initPricing reports a broken embedded table when it falls back to it
-	}
-	for k, p := range embedded.Models {
-		if _, ok := pd.Models[k]; !ok {
-			pd.Models[k] = p
-		}
-	}
-	if pd.FastModels == nil {
-		pd.FastModels = make(map[string]ModelPricing)
-	}
-	for k, p := range embedded.FastModels {
-		if _, ok := pd.FastModels[k]; !ok {
-			pd.FastModels[k] = p
-		}
-	}
-	known := make(map[string]bool, len(pd.Families))
-	for _, f := range pd.Families {
-		known[f.Prefix] = true
-	}
-	for _, f := range embedded.Families {
-		if !known[f.Prefix] {
-			pd.Families = append(pd.Families, f)
-		}
-	}
-}
-
-var (
-	pricingCacheFile     string
-	forcedRefreshStarted bool
-)
-
+// initPricing loads the pricing.json embedded at build time; `goccc --update`
+// refreshes the source copy, and the next build ships it
 func initPricing() {
-	cached := pricingCachePath()
-	pricingCacheFile = cached
-	defer refreshPricingCache(cached, pricingRefreshInterval)
-
-	if cached != "" {
-		if data, err := os.ReadFile(cached); err == nil {
-			if pd, err := loadPricingFrom(data); err == nil {
-				fillFromEmbedded(pd)
-				applyPricing(pd)
-				return
-			}
-			fmt.Fprintf(os.Stderr, "goccc: warning: cached pricing.json invalid, using embedded\n")
-		}
-	}
 	pd, err := loadPricingFrom(embeddedPricingJSON)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: embedded pricing.json is invalid: %v\n", err)
 		os.Exit(1)
 	}
 	applyPricing(pd)
-}
-
-// refreshForUnknownModel refetches pricing ahead of the age limit once a log names a
-// Claude model the table lacks. The new prices apply from the next run. The shared
-// attempt stamp throttles it, so a model missing upstream too doesn't refetch every run.
-func refreshForUnknownModel(model string) {
-	if forcedRefreshStarted || !strings.HasPrefix(model, "claude-") {
-		return
-	}
-	forcedRefreshStarted = true
-	refreshPricingCache(pricingCacheFile, pricingRetryInterval)
 }
 
 // hasModelPrefix reports whether model starts with prefix at a version boundary.
@@ -278,29 +211,29 @@ func resolveBaseModel(model string) (string, ModelPricing) {
 		}
 		if p, ok := pricingTable[pick]; ok {
 			if newer {
-				refreshForUnknownModel(model)
+				warnOnce(model, "goccc: warning: no pricing for %s, using %s rates (run goccc --update in the source tree)\n", model, pick)
 			}
 			return pick, p
 		}
 	}
 	// Claude's default price would be a guess for another vendor's model
 	if strings.HasPrefix(model, "gpt-") {
-		warnUnpricedModel(model)
+		warnOnce(model, "goccc: warning: no pricing for %s, counted as $0 (run goccc --update in the source tree)\n", model)
 		return "", ModelPricing{}
 	}
-	refreshForUnknownModel(model)
+	warnOnce(model, "goccc: warning: no pricing for %s, using %s rates (run goccc --update in the source tree)\n", model, defaultModelName)
 	return "", defaultPricing
 }
 
-var warnedUnpriced = make(map[string]bool)
+var warnedPricing = make(map[string]bool)
 
-// warnUnpricedModel reports, once per run, a model priced at zero for lack of an entry
-func warnUnpricedModel(model string) {
-	if warnedUnpriced[model] {
+// warnOnce reports a pricing gap once per run per key, so a long log doesn't repeat it
+func warnOnce(key, format string, args ...any) {
+	if warnedPricing[key] {
 		return
 	}
-	warnedUnpriced[model] = true
-	fmt.Fprintf(os.Stderr, "goccc: warning: no pricing for %s, counted as $0 (add it to pricing.json)\n", model)
+	warnedPricing[key] = true
+	fmt.Fprintf(os.Stderr, format, args...)
 }
 
 func minorAfter(model, prefix string) int {
@@ -347,8 +280,7 @@ func resolvePricing(model string, ts time.Time) ModelPricing {
 		} else if p, ok := fastPricingTable[baseModel]; ok {
 			chosen = p
 		} else {
-			// Fast mode launched after the cached table; standard rates undercount it.
-			refreshForUnknownModel(baseModel)
+			warnOnce(model, "goccc: warning: no fast-mode pricing for %s, using standard rates, which undercount it\n", baseModel)
 		}
 	}
 	chosen.PriceFields = chosen.priceAt(ts)

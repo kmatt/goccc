@@ -3,10 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,15 +12,10 @@ import (
 )
 
 const (
-	updateCheckInterval    = 24 * time.Hour
-	pricingRefreshInterval = 6 * time.Hour
-	pricingRetryInterval   = 15 * time.Minute
-	pricingFetchTimeout    = 10 * time.Second
-	updateCheckTimeout     = 2 * time.Second
-	releasesURL            = "https://api.github.com/repos/backstabslash/goccc/releases/latest"
+	updateCheckInterval = 24 * time.Hour
+	updateCheckTimeout  = 2 * time.Second
+	releasesURL         = "https://api.github.com/repos/backstabslash/goccc/releases/latest"
 )
-
-var pricingURL = "https://raw.githubusercontent.com/backstabslash/goccc/main/pricing.json"
 
 type updateResult struct {
 	Latest string
@@ -40,39 +33,6 @@ func checkForUpdate(current string) <-chan *updateResult {
 		ch <- doUpdateCheck(current)
 	}()
 	return ch
-}
-
-// refreshPricingCache starts a background fetch once the cache is older than maxAge.
-// The attempt is stamped first, so a failing or hanging upstream is retried at most
-// once per pricingRetryInterval, and every caller shares that throttle.
-func refreshPricingCache(cached string, maxAge time.Duration) {
-	if cached == "" || modifiedWithin(cached, maxAge) || modifiedWithin(cached+".attempt", pricingRetryInterval) {
-		return
-	}
-	_ = os.MkdirAll(filepath.Dir(cached), 0o755)
-	if os.WriteFile(cached+".attempt", []byte(time.Now().Format(time.RFC3339)), 0o644) != nil {
-		return
-	}
-	_ = startPricingFetch()
-}
-
-func modifiedWithin(path string, d time.Duration) bool {
-	info, err := os.Stat(path)
-	return err == nil && time.Since(info.ModTime()) < d
-}
-
-// startPricingFetch runs the fetch as its own process, so goccc exits without
-// waiting on the network and the fetch still lands.
-var startPricingFetch = func() error {
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(exe, "-refresh-pricing")
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
 }
 
 func doUpdateCheck(current string) *updateResult {
@@ -118,30 +78,6 @@ func doUpdateCheck(current string) *updateResult {
 		return &updateResult{Latest: release.TagName, Stale: true}
 	}
 	return nil
-}
-
-func fetchAndCachePricing(cacheFile string, client *http.Client) bool {
-	resp, err := client.Get(pricingURL)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return false
-	}
-
-	const maxPricingSize = 10 << 20 // 10 MB
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxPricingSize))
-	if err != nil {
-		return false
-	}
-
-	if _, err := loadPricingFrom(data); err != nil {
-		return false
-	}
-
-	return writeFileAtomic(cacheFile, data, 0o644) == nil
 }
 
 // writeFileAtomic replaces path in one step, so a concurrent reader never sees a partial file.

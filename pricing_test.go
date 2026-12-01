@@ -3,8 +3,6 @@ package main
 import (
 	"encoding/json"
 	"math"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -62,16 +60,12 @@ const schedulePricingJSON = `{
 // applyTestPricing swaps in custom pricing JSON, restoring the embedded data after.
 func applyTestPricing(t *testing.T, data string) {
 	t.Helper()
-	origCachePath := pricingCachePath
 	pd, err := loadPricingFrom([]byte(data))
 	if err != nil {
 		t.Fatalf("loadPricingFrom: %v", err)
 	}
 	applyPricing(pd)
-	t.Cleanup(func() {
-		pricingCachePath = origCachePath
-		initPricing()
-	})
+	t.Cleanup(initPricing)
 }
 
 func TestEmbeddedPricingLoads(t *testing.T) {
@@ -88,61 +82,6 @@ func TestEmbeddedPricingLoads(t *testing.T) {
 	if _, ok := data.Models[data.DefaultModel]; !ok {
 		t.Fatalf("default_model %q not found in models", data.DefaultModel)
 	}
-}
-
-func TestInitPricingUsesCachedFile(t *testing.T) {
-	cachedData := `{
-		"models": {
-			"claude-test-model": { "input": 99.00, "output": 99.00 }
-		},
-		"families": [],
-		"default_model": "claude-test-model",
-		"display_names": [
-			{ "prefix": "test-model", "name": "Test Model" }
-		],
-		"long_context_threshold": 100000,
-		"web_search_cost": 0.05,
-		"inference_geo_multipliers": { "us": 1.5 }
-	}`
-
-	cacheFile := filepath.Join(t.TempDir(), "pricing.json")
-	if err := os.WriteFile(cacheFile, []byte(cachedData), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	origCachePath := pricingCachePath
-	pricingCachePath = func() string { return cacheFile }
-	t.Cleanup(func() {
-		pricingCachePath = origCachePath
-		initPricing()
-	})
-	initPricing()
-
-	p := resolvePricing("claude-test-model", time.Time{})
-	assertCost(t, "cached input", p.Input, 99.0)
-	assertCost(t, "derived cache_read", p.CacheRead, 9.9)
-	assertCost(t, "derived cache_write_5m", p.CacheWrite5m, 123.75)
-	assertCost(t, "derived cache_write_1h", p.CacheWrite1h, 198.0)
-	assertInt(t, "longCtxThreshold", longCtxThreshold, 100000)
-	assertCost(t, "webSearchCostPerSearch", webSearchCostPerSearch, 0.05)
-	assertCost(t, "inferenceGeoMultipliers[us]", inferenceGeoMultipliers["us"], 1.5)
-}
-
-func TestInitPricingFallsBackToEmbedded(t *testing.T) {
-	var embedded PricingData
-	if err := json.Unmarshal(embeddedPricingJSON, &embedded); err != nil {
-		t.Fatalf("embedded pricing.json: %v", err)
-	}
-
-	origCachePath := pricingCachePath
-	pricingCachePath = func() string { return "" }
-	t.Cleanup(func() {
-		pricingCachePath = origCachePath
-		initPricing()
-	})
-	initPricing()
-
-	assertInt(t, "loaded models", len(pricingTable), len(embedded.Models))
 }
 
 // A future pricing.json carrying keys this binary doesn't know must still decode.
@@ -591,6 +530,14 @@ func checkPriceTiers(t *testing.T, label string, p PriceFields) {
 	}
 	// Fable 5.1/5.2 and Mythos 5.1/5.2 read cache at 0.025x; Opus 5.5, Sonnet 5.5 and the newer GPT models at 0.05x; everything else at 0.1x.
 	checkCacheRead := func(tier string, got, input float64) {
+		// OpenAI's cache-read ratio varies by model generation (0.05x to 0.5x) and
+		// comes from its page via --update, so only sanity-check it
+		if strings.HasPrefix(label, "gpt-") {
+			if got <= 0 || got >= input {
+				t.Errorf("%s: %s = %g, want between 0 and input %g", label, tier, got, input)
+			}
+			return
+		}
 		if math.Abs(got-input*0.025) > 1e-9 && math.Abs(got-input*0.05) > 1e-9 {
 			check(tier, got, input*0.1)
 		}
@@ -725,20 +672,5 @@ func TestResolvePricing_UnknownGPT(t *testing.T) {
 	cr := calcCostResult("gpt-unknown-9", Usage{InputTokens: 1_000_000}, time.Time{})
 	if cr.Cost != 0 {
 		t.Errorf("unknown GPT cost = %g, want 0", cr.Cost)
-	}
-}
-
-func TestFillFromEmbedded(t *testing.T) {
-	pd, err := loadPricingFrom([]byte(fixturePricingJSON))
-	if err != nil {
-		t.Fatal(err)
-	}
-	opus := pd.Models["claude-opus-4-6"].PriceFields
-	fillFromEmbedded(pd)
-	if pd.Models["claude-opus-4-6"].PriceFields != opus {
-		t.Error("fetched price overwritten by embedded")
-	}
-	if _, ok := pd.Models["gpt-6.1-sol"]; !ok {
-		t.Error("embedded-only model not added")
 	}
 }

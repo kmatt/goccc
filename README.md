@@ -18,6 +18,7 @@ A fast, zero-dependency CLI cost calculator, [tool analytics](#tool--skill-analy
 - [Codex CLI](#codex-cli)
 - [Configuration](#configuration)
 - [Flags](#flags)
+- [Updating Prices](#updating-prices)
 - [Preserving Log History](#preserving-log-history)
 
 ## Installation
@@ -345,7 +346,18 @@ JSON output always reports costs in USD, with a `currency` metadata object when 
 | `-pet-state` | — | — | Hook mode: record the [pet](#pet) state (`working`, `done`, `idle`) for the session on stdin |
 | `-currency-symbol` | — | — | Override currency symbol (requires `-currency-rate`) |
 | `-currency-rate` | — | `0` | Override exchange rate from USD (requires `-currency-symbol`) |
+| `-update` | — | `false` | Rewrite `./pricing.json` from Anthropic's and OpenAI's pricing pages (run from the goccc source tree, then review the diff and rebuild) |
 | `-version` | `-V` | — | Print version and exit |
+
+## Updating Prices
+
+Prices come from `pricing.json`, built into the binary; goccc never fetches prices at runtime. To refresh them, run this from the goccc source tree, then review the diff and rebuild:
+
+```bash
+go run . --update
+```
+
+It reads Anthropic's and OpenAI's pricing pages (both served as Markdown), updates the models already in `pricing.json`, adds new Claude and GPT models, and prints what changed. A changed price is added as a `schedule` entry starting today, so usage logged earlier keeps the price it was billed at; if the vendor changed it earlier, move that entry's `from` date back. A model the pages no longer list is left as it is. If a page's layout changes so that no price rows parse, nothing is written.
 
 ## Preserving Log History
 
